@@ -1,0 +1,40 @@
+name: Build kei.flore hosting ZIP
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'kei.flore-v1.3.1-CLOUD-BUILD.zip'
+permissions:
+  contents: read
+jobs:
+  hosting:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract clean source
+        run: |
+          test -s kei.flore-v1.3.1-CLOUD-BUILD.zip
+          mkdir project
+          unzip -q kei.flore-v1.3.1-CLOUD-BUILD.zip -d project
+          test -f project/scripts/build-hosting-cloud.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, openssl, curl, gd, fileinfo, pdo_mysql, dom, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Build and verify hosting package
+        working-directory: project
+        run: bash scripts/build-hosting-cloud.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kei-flore-hosting-final
+          path: project/hosting-output/*
+          if-no-files-found: error
+          retention-days: 3
