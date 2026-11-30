@@ -5,21 +5,63 @@ on:
     branches: [main, master]
     paths:
       - 'kei.flore-v1.3.1-CLOUD-BUILD.zip'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'scripts/**'
+      - 'database/**'
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: kei-flore-hosting-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   hosting:
-    if: github.event.repository.private == true
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - name: Extract clean source
+      - name: Require a private repository
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          test -s kei.flore-v1.3.1-CLOUD-BUILD.zip
-          mkdir project
-          unzip -q kei.flore-v1.3.1-CLOUD-BUILD.zip -d project
+          if [ "$REPO_PRIVATE" != true ]; then
+            echo "::error::Change this client repository to Private before uploading source or building."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - name: Prepare source
+        run: |
+          mkdir -p project
+          if [ -f backend/composer.json ]; then
+            cp -a backend frontend scripts database project/
+          elif [ -s kei.flore-v1.3.1-CLOUD-BUILD.zip ]; then
+            unzip -tq kei.flore-v1.3.1-CLOUD-BUILD.zip
+            unzip -q kei.flore-v1.3.1-CLOUD-BUILD.zip -d project
+          else
+            echo "::error::Upload kei.flore-v1.3.1-CLOUD-BUILD.zip to the repository root."
+            exit 1
+          fi
+          test -f project/backend/composer.json
+          test -f project/frontend/package.json
           test -f project/scripts/build-hosting-cloud.sh
+          test -f project/database/keiflore.sql
+      - name: Commit extracted full source
+        if: ${{ hashFiles('backend/composer.json') == '' }}
+        continue-on-error: true
+        run: |
+          cp -a project/backend project/frontend project/scripts project/database .
+          for f in project/*.bat project/*.sh project/*.txt project/.gitignore; do
+            [ ! -f "$f" ] || cp "$f" .
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend frontend scripts database
+          for f in project/*.bat project/*.sh project/*.txt project/.gitignore; do
+            [ ! -f "$f" ] || git add -- "$(basename "$f")"
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m "Import clean kei.flore v1.3.1 source"
+            git push origin HEAD:"$GITHUB_REF_NAME"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -37,4 +79,10 @@ jobs:
           name: kei-flore-hosting-final
           path: project/hosting-output/*
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
+      - name: Publish direct hosting ZIP in private Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="hosting-v1.3.1-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" project/hosting-output/kei.flore-HOSTING-v1.3.1.zip project/hosting-output/keiflore.sql project/hosting-output/KODE-INSTALASI.txt project/hosting-output/PANDUAN-HOSTING.txt --target "$GITHUB_REF_NAME" --title "kei.flore v1.3.1 Hosting" --notes "Upload only the HOSTING ZIP to cPanel. Keep the installation token private. Use the browser installer on an empty database, or follow the existing-database instructions."
