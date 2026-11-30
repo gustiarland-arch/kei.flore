@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master]
     paths:
-      - 'kei.flore-v1.3.1-CLOUD-BUILD.zip'
+      - 'kei.flore-v1.3.1-PUBLIC-BUILD.zip'
       - 'backend/**'
       - 'frontend/**'
       - 'scripts/**'
@@ -19,31 +19,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Require a private repository
-        env:
-          REPO_PRIVATE: ${{ github.event.repository.private }}
-        run: |
-          if [ "$REPO_PRIVATE" != true ]; then
-            echo "::error::Change this client repository to Private before uploading source or building."
-            exit 1
-          fi
       - uses: actions/checkout@v4
       - name: Prepare source
         run: |
           mkdir -p project
           if [ -f backend/composer.json ]; then
             cp -a backend frontend scripts database project/
-          elif [ -s kei.flore-v1.3.1-CLOUD-BUILD.zip ]; then
-            unzip -tq kei.flore-v1.3.1-CLOUD-BUILD.zip
-            unzip -q kei.flore-v1.3.1-CLOUD-BUILD.zip -d project
+          elif [ -s kei.flore-v1.3.1-PUBLIC-BUILD.zip ]; then
+            unzip -tq kei.flore-v1.3.1-PUBLIC-BUILD.zip
+            unzip -q kei.flore-v1.3.1-PUBLIC-BUILD.zip -d project
           else
-            echo "::error::Upload kei.flore-v1.3.1-CLOUD-BUILD.zip to the repository root."
+            echo "::error::Upload kei.flore-v1.3.1-PUBLIC-BUILD.zip to the repository root."
             exit 1
           fi
           test -f project/backend/composer.json
           test -f project/frontend/package.json
           test -f project/scripts/build-hosting-cloud.sh
           test -f project/database/keiflore.sql
+      - name: Verify public package has no seeded administrator or installer secret
+        run: |
+          if grep -Eq '^INSERT INTO `users`' project/database/keiflore.sql; then
+            echo "::error::Remove seeded user credentials from SQL before building."
+            exit 1
+          fi
+          test ! -f project/backend/.env
+          test ! -f project/backend/.setup-token.sha256
       - name: Commit extracted full source
         if: ${{ hashFiles('backend/composer.json') == '' }}
         continue-on-error: true
@@ -74,15 +74,35 @@ jobs:
       - name: Build and verify hosting package
         working-directory: project
         run: bash scripts/build-hosting-cloud.sh
+      - name: Check public build output
+        run: |
+          test ! -f project/hosting-output/KODE-INSTALASI.txt
+          unzip -tq project/hosting-output/kei.flore-HOSTING-v1.3.1.zip
+          if unzip -Z1 project/hosting-output/kei.flore-HOSTING-v1.3.1.zip | grep -Eq '(^|/)(\.env|\.setup-token\.sha256)
+        with:
+          name: kei-flore-hosting-final
+          path: project/hosting-output/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish direct hosting ZIP in Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="hosting-v1.3.1-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" project/hosting-output/kei.flore-HOSTING-v1.3.1.zip project/hosting-output/keiflore.sql project/hosting-output/PANDUAN-HOSTING.txt --target "$GITHUB_REF_NAME" --title "kei.flore v1.3.1 Hosting" --notes "Upload only the HOSTING ZIP to cPanel. Obtain the private installation kit separately. Never publish the installation token. Use the browser installer on an empty database, or follow the existing-database instructions."
+; then
+            echo "::error::Private configuration in hosting ZIP"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: kei-flore-hosting-final
           path: project/hosting-output/*
           if-no-files-found: error
           retention-days: 30
-      - name: Publish direct hosting ZIP in private Releases
+      - name: Publish direct hosting ZIP in Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="hosting-v1.3.1-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" project/hosting-output/kei.flore-HOSTING-v1.3.1.zip project/hosting-output/keiflore.sql project/hosting-output/KODE-INSTALASI.txt project/hosting-output/PANDUAN-HOSTING.txt --target "$GITHUB_REF_NAME" --title "kei.flore v1.3.1 Hosting" --notes "Upload only the HOSTING ZIP to cPanel. Keep the installation token private. Use the browser installer on an empty database, or follow the existing-database instructions."
+          gh release create "$tag" project/hosting-output/kei.flore-HOSTING-v1.3.1.zip project/hosting-output/keiflore.sql project/hosting-output/PANDUAN-HOSTING.txt --target "$GITHUB_REF_NAME" --title "kei.flore v1.3.1 Hosting" --notes "Upload only the HOSTING ZIP to cPanel. Obtain the private installation kit separately. Never publish the installation token. Use the browser installer on an empty database, or follow the existing-database instructions."
