@@ -2,16 +2,14 @@
 
 Laravel 12 + Vue 3 + MySQL.
 
-## One-time source import
+## Build
 
-1. Set this repository to **Private** before uploading any client source or SQL.
-2. Upload `kei.flore-v1.3.1-CLOUD-BUILD.zip` to the repository root without renaming or extracting it, then commit to `main`.
-3. The workflow imports the clean source into the repository, builds on GitHub, checks the hosting ZIP, and publishes the resulting files in Releases. If needed, run the workflow manually from Actions.
+Upload `kei.flore-v1.3.1-PUBLIC-BUILD.zip` to the repository root without renaming or extracting it, then commit to `main`. GitHub Actions imports the clean source, builds the hosting package and publishes it in Releases. The public source/SQL contains no seeded administrator password. Never upload the private installation kit, .env or database credentials.
 
 ## Download for cPanel
 
-Open [Releases](https://github.com/gustiarland-arch/kei.flore/releases). Only a successful build produces the hosting ZIP. Download `kei.flore-HOSTING-v1.3.1.zip`, `keiflore.sql`, `KODE-INSTALASI.txt` and `PANDUAN-HOSTING.txt`. Keep the installation code private. Do not use GitHub's automatic Source code ZIP for cPanel.
+Open [Releases](https://github.com/gustiarland-arch/kei.flore/releases). Download `kei.flore-HOSTING-v1.3.1.zip`, `keiflore.sql` and `PANDUAN-HOSTING.txt` after a successful build. The hosting ZIP is not the GitHub-generated source ZIP. Extract it in cPanel and point the subdomain document root to the application's public directory.
 
-Upload only the HOSTING ZIP to cPanel, extract it, and set the subdomain Document Root to the extracted Laravel `public/` folder. Use the browser setup on an empty database, or follow the included existing-database instructions. Do not import SQL and run the fresh installer on the same database.
+Use the separate private installation kit: upload only `.setup-token.sha256` to the application root outside public; enter the code from the kit in the browser installer. Use an empty database. Do not import SQL before using the installer. The administrator is created during installation with your chosen password. If using SQL manually, follow the manual setup instructions and create the administrator separately.
 
-If a release is unavailable, check [Actions](https://github.com/gustiarland-arch/kei.flore/actions) for logs and artifacts. No local Composer or npm build is required.
+Check [Actions](https://github.com/gustiarland-arch/kei.flore/actions) for status. No local Composer or npm build required.
